@@ -1,7 +1,9 @@
 # Tensor-KAN
 
+Official implementation of the paper "A Tensor Kolmogorov--Arnold Neural Network for Solving Elliptic Interface Problems".(publication details to be added)
+
 Tensor-KAN provides a PyTorch implementation of the Tensor
-Kolmogorov--Arnold Neural Network (**TenKAN**) for elliptic interface problems.
+Kolmogorov-Arnold Neural Network (**TenKAN**) for elliptic interface problems. The code is organized on modularity, enabling users to easily customize, extend, and integrate its various components into their projects. 
 
 ## Highlights
 
@@ -13,17 +15,6 @@ Kolmogorov--Arnold Neural Network (**TenKAN**) for elliptic interface problems.
 - Double precision and configurable random seeds.
 
 ## Examples and layout
-
-Folder names are case-sensitive and do not follow the paper's numbering.
-
-| Folder | Problem | Paper example |
-|---|---|---|
-| [Ex1](Ex1) | 2D Gaussian-mixture interface with spatially varying coefficients | Example 4.2 |
-| [Ex2](Ex2) | 3D tanglecube interface with piecewise constant coefficients | Example 4.4, `ex_topologically` |
-
-The standalone superellipse example has been removed. Ex2 adapts the local
-`ex16_3D(3.35)` implementation; see [Ex2/README.md](Ex2/README.md) for its
-equations, source-term convention and sampling.
 
 ```text
 Tensor-KAN/
@@ -37,13 +28,13 @@ Tensor-KAN/
 │   ├── data_gen.py
 │   └── train.py
 ├── module/
-│   ├── kan.py                 # KANLinear, KAN, TenKAN
-│   ├── model.py               # MLP and TNN models
-│   ├── tenkan_derivatives.py  # separable TenKAN derivatives
+│   ├── kan.py                 
+│   ├── model.py               
+│   ├── tenkan_derivatives.py  
 │   ├── interface_loss.py
 │   ├── interface_training.py
-│   ├── optimizer.py           # AdamW, L-BFGS, GDLM
-│   └── geodesiclm_v1.py       # numerical core required by GDLM
+│   ├── optimizer.py           # AdamW, L-BFGS, LM
+│   └── geodesiclm_v1.py       
 ├── tests/
 ├── requirements.txt
 └── LICENSE
@@ -51,8 +42,7 @@ Tensor-KAN/
 
 The Python class, command-line model choice and documentation all use
 `TenKAN`. Import the network with `from module.kan import TenKAN`.
-Renaming the class does not change the parameter or spline-buffer names in
-its state dictionary.
+
 
 ## Environment
 
@@ -109,42 +99,6 @@ python Ex2/train.py \
   --tenkan-derivatives separable --seed 1234
 ```
 
-Each command performs one run. Repeat and aggregate separately for the
-paper's five-run averages. Small CPU runs and manufactured-residual tests
-validate the public training paths; paper-scale accuracy has not been
-re-benchmarked as part of these repository changes.
-
-## Main options
-
-| Option | Meaning | Default |
-|---|---|---|
-| --model-type | TenKAN, KAN, MLP or TNN | TenKAN |
-| --optimizer-type | adam, lbfgs or gdlm | gdlm |
-| --iterations | AdamW epochs or optimizer iterations | optimizer/example dependent |
-| --k | Exact-solution frequency; geometry stays fixed | 5 in Ex1; 3 in Ex2 |
-| --grid-size | KAN spline-grid resolution M | 15 |
-| --spline-order | B-spline degree/order setting | 6 |
-| --rank | Separation rank | 5 for TenKAN |
-| --tenkan-derivatives | autograd or separable | autograd |
-| --seed | Random seed | 1234 |
-| --dtype | Precision | float64 |
-| --output-root | Parent output directory | results under the example folder |
-
-Use `python Ex1/train.py --help` or `python Ex2/train.py --help`
-for example-specific options. Ex2 provides `--device cpu` and `--device cuda`;
-Ex1 selects CUDA automatically when available.
-
-## Outputs and verification
-
-Runs save `model.pt`, `metrics.json` and `metrics.csv`.
-Ex1 additionally saves `error_metrics.txt`; Ex2 saves `config.json` and
-`fields.npz`, and its model state includes all spline buffers.
-Plots are generated unless `--no-plots` is specified.
-Results and model weights are excluded from version control.
-
-```bash
-python -m unittest discover -s tests -v
-```
 
 ## Citation
 
