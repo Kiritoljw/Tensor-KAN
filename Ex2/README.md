@@ -1,41 +1,57 @@
-# Ex2: two-dimensional superellipse interface
+# Ex2: three-dimensional tanglecube interface
 
-Corresponds to paper Example 4.3, label `ex:superellipse4.3`.
-The computational domain is `[-1,1]^2`, and the interface is
-`x^4/0.7^2 + y^4/0.1^2 = 1`.
-The exact fields are `exp(x) cos(y)` inside and `exp(x^2) cos(y)` outside.
-The source, solution jump and flux jump are manufactured from these fields.
+Corresponds to paper Example 4.4, label `ex_topologically`.
+The source implementation is the local `ex16_3D(3.35)` benchmark.
+`data_gen.py` preserves its projected oversampling/farthest-point interface
+sampler and manufactured-data builder. The public entry uses the shared
+training runner and GDLM residuals, and adds
+configurable evaluation sizes, precision metadata and complete model
+serialization.
+
+The domain is `[-2*pi/3,2*pi/3]^3` and the interface is
+`8*(x^4+y^4+z^4)-10*(x^2+y^2+z^2)+5=0`.
+Inside means `phi<=0`.
+The exact solution is `cos(k*x)sin(k*y)cos(k*z)` inside and
+`sin(k*x)sin(k*y)sin(k*z)` outside; the paper uses `k=3`.
 The reaction coefficient is zero.
 
-The standalone historical superellipse source could not be located in the
-available local Python files or notebooks. This implementation reconstructs the
-paper's geometry and formulas and reuses the public Ex1 residual/optimizer
-implementations. It is not a recovered historical training artifact.
+Source-sign convention: the implementation trains
+`-div(beta grad u)=f`, so `f=+3*k^2*beta*u`.
+The local manuscript prints the negative expression `-3*k^2*beta*u`,
+which corresponds to `div(beta grad u)`. The original data generator
+explicitly converts this to the positive RHS used by the negative-divergence
+training residual; that consistent implementation is preserved here.
 
 Run from the repository root:
 
 ```bash
-python Ex2/train.py --model-type TenKAN --optimizer-type gdlm --iterations 1600 \
-  --beta-inside 1 --beta-outside 1 --n-inner 1600 --n-boundary 320 \
-  --n-interface 400 --rank 5 --grid-size 15 --spline-order 6 \
-  --kan-hidden 5 --kan-depth 2 --seed 1234
+python Ex2/train.py --model-type TenKAN --optimizer-type gdlm --iterations 2000 \
+  --k 3 --beta-inside 1000 --beta-outside 1 \
+  --n-inner 6000 --n-boundary 720 --n-interface 1200 \
+  --rank 5 --grid-size 15 --spline-order 6 --kan-hidden 4 --kan-depth 2 \
+  --seed 1234
 ```
 
-Repeat with `--beta-inside 1 --beta-outside 10` and
-`--beta-inside 10 --beta-outside 1` for the other paper settings.
-The interior uses Hammersley points, each box edge uses random points, and
-interface points lie exactly on the polar parameterization of the superellipse.
-The polar-angle distribution is not uniform in arc length.
-`--k` has no effect on this example.
+Set the two beta options explicitly for other contrasts. Both default to 1;
+the old source's CLI used `k=5` and beta values 1/1000, so do not rely on
+those historical defaults to identify the paper's representative figure.
 
-Optional derivative acceleration:
-`--tenkan-derivatives separable` (TenKAN only).
-Other supported models: `MLP`, `TNN`, `KAN`; optimizers:
-`adam` (AdamW, 50 updates/epoch), `lbfgs`, `lm`, `gdlm`.
-Use `--device cpu`, `--no-plots`, `--test-points` and
-`--output-root` to control resource usage and outputs.
+Volume and box-face points use uniform random sampling, as in the source.
+Interface sampling retains 100x random oversampling, two normal Newton
+projection steps and farthest-point selection. Projection is approximate;
+`interface_max_abs_phi` is saved in metrics. Evaluation uses random volume
+points. Use a smaller `--test-points` for installation checks.
 
-Outputs include the full model state (including spline grids), configuration,
-JSON/CSV error metrics, evaluated fields and a field/error figure.
-Each invocation is a single run; paper-level five-repeat averages must be
-formed from separate runs.
+Supports `adam` (AdamW), `lbfgs`, `gdlm` and
+`TenKAN`, `MLP`, `TNN`, `KAN`.
+The original default structures are retained: TenKAN uses rank 5 and
+one-dimensional blocks `[1,4,4,5]`; TNN uses rank 20, width 20 and depth 2;
+MLP uses four width-30 hidden layers; KAN uses `[3,10,10,2]`.
+Add `--tenkan-derivatives separable` for the TenKAN derivative path,
+or `--device cpu --no-plots` for a CPU check.
+The new runner saves a volume field/error view instead of generating the
+historical 200,000-point interface plots automatically.
+
+Outputs include full model state, config, JSON/CSV metrics, field samples and
+an optional plot. No historical results or trained weights are included.
+Each invocation performs one run, not a five-run average.

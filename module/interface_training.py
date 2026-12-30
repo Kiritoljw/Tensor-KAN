@@ -12,20 +12,20 @@ import torch
 
 from .gradient import caches_clear
 from .interface_loss import prepare_train_state
-from .kan import KAN, KANProductSum
+from .kan import KAN, TenKAN
 from .model import Shallow_Deep_ext, TNNProductSum
-from .optimizer import adam_train, lbfgs_train, lm_train, gdlm_train
+from .optimizer import adam_train, lbfgs_train, gdlm_train
 from .sampler import random_bbox_sampler
 
 
 def build_parser(dim):
     p = argparse.ArgumentParser(description="Constant-coefficient elliptic interface benchmark")
     p.add_argument("--model-type", choices=["TenKAN", "KAN", "MLP", "TNN"], default="TenKAN")
-    p.add_argument("--optimizer-type", choices=["adam", "lbfgs", "lm", "gdlm"], default="gdlm")
-    p.add_argument("--iterations", "--lm-iter", dest="iterations", type=int)
+    p.add_argument("--optimizer-type", choices=["adam", "lbfgs", "gdlm"], default="gdlm")
+    p.add_argument("--iterations", type=int)
     p.add_argument("--beta-inside", type=float, default=1.)
     p.add_argument("--beta-outside", type=float, default=1.)
-    p.add_argument("--k", type=int, default=3, help="frequency for Ex3; inactive for Ex2")
+    p.add_argument("--k", type=int, default=3, help="exact-solution frequency for Ex2")
     p.add_argument("--n-inner", type=int, default=1600 if dim == 2 else 6000)
     p.add_argument("--n-boundary", type=int, default=320 if dim == 2 else 720)
     p.add_argument("--n-interface", type=int, default=400 if dim == 2 else 1200)
@@ -59,7 +59,7 @@ def boundary_points(n, dim, length, device):
 
 def build_model(args, dim):
     if args.model_type == "TenKAN":
-        return KANProductSum(d=dim, p=args.rank, hidden=args.kan_hidden,
+        return TenKAN(d=dim, p=args.rank, hidden=args.kan_hidden,
                              depth=args.kan_depth, out_features=2,
                              grid_size=args.grid_size, spline_order=args.spline_order)
     if args.model_type == "KAN":
@@ -158,8 +158,8 @@ def main(problem, example_dir):
     if args.rank is None:
         args.rank = 20 if args.model_type == "TNN" else 5
     if args.iterations is None:
-        args.iterations = {"adam": 410, "lbfgs": 20000, "lm": 1600, "gdlm": 1600}[args.optimizer_type]
-        if problem.DIM == 3 and args.optimizer_type in ("lm", "gdlm"):
+        args.iterations = {"adam": 410, "lbfgs": 20000, "gdlm": 1600}[args.optimizer_type]
+        if problem.DIM == 3 and args.optimizer_type == "gdlm":
             args.iterations = 2000
     for name in ("iterations", "n_inner", "n_boundary", "n_interface", "rank",
                  "grid_size", "kan_hidden", "kan_depth", "test_points", "eval_batch_size",
@@ -203,13 +203,10 @@ def main(problem, example_dir):
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
     start = time.perf_counter()
-    if args.optimizer_type in ("lm", "gdlm"):
+    if args.optimizer_type == "gdlm":
         states = prepare_train_state(model, dict(model.named_parameters()), data,
                                      tenkan_derivatives=args.tenkan_derivatives)
-        if args.optimizer_type == "lm":
-            params, stats = lm_train(states, LM_iter=args.iterations, return_stats=True)
-        else:
-            params, _, stats = gdlm_train(states, LM_iter=args.iterations, return_stats=True)
+        params, _, stats = gdlm_train(states, iterations=args.iterations, return_stats=True)
         # Merge optimized parameters into a complete state including spline grids.
         model.load_state_dict({**model.state_dict(), **params})
     else:

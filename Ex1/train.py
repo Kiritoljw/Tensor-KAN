@@ -74,7 +74,7 @@ except Exception:
 class Trainer:
     def __init__(self, coords_in, coords_bc, coords_all,
                  model_type: str = 'TenKAN', optimizer_type: str = 'gdlm',
-                 lm_iter: int = None, k: int = 4,
+                 iterations: int = None, k: int = 4,
                  n_interface_desired: int = 160, tol: float = 5e-3,
                  dtype=None, adam_lr: float = 5e-3,
                  rank: int = 5, grid_size: int = 15,
@@ -98,7 +98,7 @@ class Trainer:
         self.tenkan_derivatives = tenkan_derivatives
         if tenkan_derivatives == "separable" and model_type != "TenKAN":
             raise ValueError("separable derivatives require the TenKAN model")
-        self.lm_iter = None if lm_iter is None else int(lm_iter)
+        self.iterations = None if iterations is None else int(iterations)
         self.k = int(k)
         self.n_interface_desired = int(n_interface_desired)
         self.tol = float(tol)
@@ -215,13 +215,11 @@ class Trainer:
                 spline_order=self.spline_order, base_activation=nn.Tanh
             ).to(device)
         elif model_type == 'TenKAN':
-            model_u = KANProductSum(
+            model_u = TenKAN(
                 d=2, p=self.rank, hidden=self.kan_hidden,
                 depth=self.kan_depth, out_features=2,
                 grid_size=self.grid_size, spline_order=self.spline_order
             ).to(device)
-        elif model_type == 'HRKAN':
-            model_u = HRKAN([2,5,5,3,2], 5, 3, -1, 1, 4).to(device)
         elif model_type == 'MLP':
             model_u = Shallow_Deep_ext(2, 30, 2, layers=4,addiction_features=None).to(device)
         elif model_type == 'TNN':
@@ -251,32 +249,14 @@ class Trainer:
                 torch.cuda.reset_peak_memory_stats(device)
             return time.perf_counter()
 
-        if optimizer_type == 'lm':
-            train_dic = prepare_train_state(
-                model=model_u, model_func_params=model_u_func_params, data=data,
-                tenkan_derivatives=self.tenkan_derivatives
-            )
-            LM_iter = self.lm_iter if self.lm_iter is not None else 1500
-            train_start = begin_training_measurement()
-            try:
-                func_params_u, training_stats = lm_train(
-                    train_dic, LM_iter=LM_iter, mu_update=3, div_factor=2,
-                    mul_factor=3, continue_train=False, model_path=None,
-                    return_stats=True
-                )
-                model_u_net = lambda x: functional_call(model_u, func_params_u, x)
-            except KeyboardInterrupt:
-                print("检测到手动中断(Ctrl-C)，提前结束 LM 训练并继续后续流程…")
-                training_status = "interrupted"
-                model_u_net = model_u
-        elif optimizer_type == 'gdlm':
+        if optimizer_type == 'gdlm':
             train_dic = prepare_train_state(model=model_u, model_func_params=model_u_func_params,
                                            data=data, tenkan_derivatives=self.tenkan_derivatives)
-            LM_iter = self.lm_iter if self.lm_iter is not None else 1600
+            iteration_budget = self.iterations if self.iterations is not None else 1600
             train_start = begin_training_measurement()
             try:
                 func_params_u, _, training_stats = gdlm_train(
-                    train_dic, LM_iter=LM_iter, imethod=2, iaccel=1,
+                    train_dic, iterations=iteration_budget, imethod=2, iaccel=1,
                     ibold=2, continue_train=False, model_path=None,
                     otherkw={}, return_stats=True
                 )
@@ -368,12 +348,12 @@ class Trainer:
                     }
 
             if optimizer_type == 'lbfgs':
-                LM_iter = self.lm_iter if self.lm_iter is not None else 20000
+                iteration_budget = self.iterations if self.iterations is not None else 20000
                 train_start = begin_training_measurement()
                 try:
                     _, training_stats = lbfgs_train(
                         generator_flat(full_batch=True), model_u,
-                        max_iter=LM_iter, model_path=None,
+                        max_iter=iteration_budget, model_path=None,
                         return_stats=True
                     )
                 except KeyboardInterrupt:
@@ -381,12 +361,12 @@ class Trainer:
                     training_status = "interrupted"
                 model_u_net = model_u
             else:  # adam
-                LM_iter = self.lm_iter if self.lm_iter is not None else 410
+                iteration_budget = self.iterations if self.iterations is not None else 410
                 train_start = begin_training_measurement()
                 try:
                     _, training_stats = adam_train(
                         generator_flat(full_batch=True), model_u,
-                        epoch=LM_iter, learning_rate=self.adam_lr,
+                        epoch=iteration_budget, learning_rate=self.adam_lr,
                         model_path=None, return_stats=True
                     )
                 except KeyboardInterrupt:
@@ -460,10 +440,9 @@ class Trainer:
                 "adam": "torch.optim.AdamW",
                 "lbfgs": "torch.optim.LBFGS",
                 "gdlm": "geodesiclm",
-                "lm": "custom LM",
             }[optimizer_type],
             "tenkan_derivatives": self.tenkan_derivatives,
-            "iterations_requested": int(LM_iter),
+            "iterations_requested": int(iteration_budget),
             "requested_iteration_unit": "epoch" if optimizer_type == "adam" else "optimizer iteration",
             "iterations_actual": actual_iterations,
             "actual_iteration_unit": "parameter update" if optimizer_type == "adam" else "optimizer iteration",
@@ -554,7 +533,7 @@ class Trainer:
             writer.writerow(metrics)
 
         # Model serialization is deliberately outside the timed training phase.
-        if optimizer_type in ("lm", "gdlm") and "func_params_u" in locals():
+        if optimizer_type == "gdlm" and "func_params_u" in locals():
             torch.save(
                 {name: value.detach().cpu() for name, value in func_params_u.items()},
                 os.path.join(results_dir, "model.pt")
@@ -575,7 +554,7 @@ class Trainer:
             f.write(f"边界采样点个数：{len(self.coords_bc)}\n")
             f.write(f"界面采样点个数：{len(x_interface)}\n")
             f.write(f"优化器类型: {optimizer_type}\n")
-            f.write(f"请求迭代预算: {LM_iter}\n")
+            f.write(f"请求迭代预算: {iteration_budget}\n")
             f.write(f"实际迭代次数: {actual_iterations}\n")
             f.write(f"每次迭代时间: {time_per_iteration}s\n")
             f.write(f"峰值GPU显存: {peak_gpu_memory_mib} MiB\n")
@@ -618,10 +597,10 @@ if __name__ == "__main__":
     parser.add_argument('--n-boundary', type=int, default=160, help='边界采样点总数（自动均分到四条边）')
     parser.add_argument('--n-interface', type=int, default=160, help='界面目标采样点数')
     parser.add_argument('--tol', type=float, default=5e-3, help='界面采样带宽 |phi|<tol')
-    parser.add_argument('--model-type', type=str, default='TenKAN', choices=['KAN','TenKAN','HRKAN','MLP','TNN'], help='网络模型类型')
-    parser.add_argument('--optimizer-type', type=str, default='gdlm', choices=['adam','gdlm','lm','lbfgs'], help='优化器类型')
-    parser.add_argument('--lm-iter', '--iterations', dest='lm_iter', type=int, default=None,
-                        help='优化预算；默认 Adam=410 epoch、L-BFGS=20000、GdLM=1600、LM=1500')
+    parser.add_argument('--model-type', type=str, default='TenKAN', choices=['KAN','TenKAN','MLP','TNN'], help='网络模型类型')
+    parser.add_argument('--optimizer-type', type=str, default='gdlm', choices=['adam','gdlm','lbfgs'], help='优化器类型')
+    parser.add_argument('--iterations', type=int, default=None,
+                        help='优化预算；默认 AdamW=410 epoch、L-BFGS=20000、GDLM=1600')
     parser.add_argument('--adam-lr', type=float, default=5e-3, help='Adam 学习率')
     parser.add_argument('--k', '--K', dest='k', type=int, default=5, help='方程频率参数 K')
     parser.add_argument('--grid-size', '--M', dest='grid_size', type=int, default=15,
@@ -685,7 +664,7 @@ if __name__ == "__main__":
         coords_all=coords_all,
         model_type=args.model_type,
         optimizer_type=args.optimizer_type,
-        lm_iter=args.lm_iter,
+        iterations=args.iterations,
         k=args.k,
         n_interface_desired=args.n_interface,
         tol=args.tol,

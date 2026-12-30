@@ -350,8 +350,10 @@ class KAN(torch.nn.Module):
         )
 
 # 新增：基于 KAN 的“乘积-求和”结构
-class KANProductSum(torch.nn.Module):
+class TenKAN(torch.nn.Module):
     """
+    Tensor Kolmogorov--Arnold network (TenKAN).
+
     y(x) = sum_{j=1}^p C_{t,j} * prod_{i=1}^d phi_{i,j}(x_i),  t=1..out_features
     - 使用 KAN 作为每个维度的一维子网络 phi_i: R->R^p
     """

@@ -36,14 +36,8 @@ class ManufacturedTests(unittest.TestCase):
         torch.set_default_dtype(torch.float64)
         torch.manual_seed(1234)
 
-    def test_superellipse_geometry_and_normals(self):
-        p = load_problem("Ex2")
-        points, normals = p.sample_interface(400, device="cpu", dtype=torch.float64)
-        self.assertLess(float(p.level_set(points).abs().max()), 1e-12)
-        self.assertTrue(torch.allclose(normals.norm(dim=1), torch.ones(400)))
-
     def test_tanglecube_sampler(self):
-        p = load_problem("Ex3")
+        p = load_problem("Ex2")
         points, normals = p.sample_interface(24, device="cpu", dtype=torch.float64)
         self.assertEqual(tuple(points.shape), (24, 3))
         self.assertTrue(torch.isfinite(points).all())
@@ -52,7 +46,7 @@ class ManufacturedTests(unittest.TestCase):
         self.assertLess(float(p.level_set(points).abs().max()), .1)
 
     def test_exact_fields_satisfy_all_residuals(self):
-        for name in ("Ex2", "Ex3"):
+        for name in ("Ex2",):
             for beta_minus, beta_plus in ((1., 1.), (1., 10.), (1000., 1.)):
                 with self.subTest(example=name, beta=(beta_minus, beta_plus)):
                     p = load_problem(name)
@@ -70,7 +64,7 @@ class ManufacturedTests(unittest.TestCase):
                         residual = torch.func.vmap(fn, axes)(*values)
                         self.assertLess(float(residual.abs().max()), 2e-10, family)
 
-    def test_tkann_complete_state_roundtrip(self):
+    def test_tenkan_complete_state_roundtrip(self):
         args = build_parser(3).parse_args(["--rank", "5"])
         model = build_model(args, 3)
         state = model.state_dict()

@@ -1,4 +1,4 @@
-"""Run paper Example 4.3 from the repository root: python Ex2/train.py --help."""
+"""Run the tanglecube example: python Ex2/train.py --help."""
 import sys
 from pathlib import Path
 

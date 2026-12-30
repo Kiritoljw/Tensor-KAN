@@ -17,14 +17,14 @@ if torch.cuda.is_available():
     device = torch.device('cuda')
 
 #===============================================
-# loss for co-training LM优化器损失函数
+# pointwise residuals for GDLM
 #===============================================
 
 #仅用于model_u的损失函数
-def loss_bd_lm(func_params, X_bd, U_bd):
+def loss_bd_gdlm(func_params, X_bd, U_bd):
     def f(x, func_params):
         #print(f"X_bd: {X_bd.shape},U_bd: {U_bd.shape}, ")
-        output = functional_call(loss_bd_lm._model,func_params, x)
+        output = functional_call(loss_bd_gdlm._model,func_params, x)
 
         return output[0], output[1]
     u_pred , _ = f(X_bd, func_params)
@@ -32,33 +32,33 @@ def loss_bd_lm(func_params, X_bd, U_bd):
     loss_bd = loss_bd
     return loss_bd.flatten()
 
-def loss_jump_lm(func_params, X_interf, U_w):
+def loss_jump_gdlm(func_params, X_interf, U_w):
     def f(x, func_params):
         #print(f"X_bd: {X_interf.shape},U_bd: {U_w.shape}, ")
-        output = functional_call(loss_jump_lm._model,func_params, x)
+        output = functional_call(loss_jump_gdlm._model,func_params, x)
         return output[0], output[1]
     _ , V_pred = f(X_interf, func_params)
     loss_jump = - V_pred - U_w
     return loss_jump.flatten()
 
 #联合损失函数
-def loss_normal_jump_lm_joint(func_params, X_ij, Normal_ij, Unj_ij,iBeta1,iBeta2):
+def loss_normal_jump_gdlm_joint(func_params, X_ij, Normal_ij, Unj_ij,iBeta1,iBeta2):
     """
     ((ibeta2-ibeta1)*div(U)- ibeta1*div(V))*normal-u_nj
     """
     def f(x, func_params):
         #print(f"X_ij: {X_ij.shape},Un_ij: {Unj_ij.shape}, ")
-        output = functional_call(loss_normal_jump_lm_joint._model,func_params, x)
+        output = functional_call(loss_normal_jump_gdlm_joint._model,func_params, x)
         return output[0], output[1]
 
     grad_U , grad_V = jacrev(f)(X_ij, func_params)
     loss_normal_jump = ((iBeta2-iBeta1)*grad_U-iBeta1*grad_V).dot(Normal_ij) - Unj_ij
     return loss_normal_jump.flatten()
 
-def loss_f_lm_joint(func_params, X_in, U_f, Sign, Beta, Gradbeta):
+def loss_f_gdlm_joint(func_params, X_in, U_f, Sign, Beta, Gradbeta):
     def f(x, func_params):
         #print(f"X_in: {X_in.shape},U_bd: {U_f.shape},Sign:{Sign.shape} ")
-        output = functional_call(loss_f_lm_joint._model,func_params, x)
+        output = functional_call(loss_f_gdlm_joint._model,func_params, x)
         return (output[0]+ Sign * output[1]).squeeze(0)
 
     u = f(X_in,func_params)
@@ -84,7 +84,7 @@ def setup_fm_dual(model):
 
 def prepare_train_state(model,model_func_params,data, tenkan_derivatives="autograd"):
     # set up ._func_model for compute_loss functions
-    #use for LM优化器
+    # Used by the GDLM parameter-Jacobian assembly.
     setup_fm_dual(model)
 
     x_dict,data_dict=data
@@ -112,15 +112,15 @@ def prepare_train_state(model,model_func_params,data, tenkan_derivatives="autogr
     iBeta2=convert(data_dict["interface"]["ibeta2"])
 
 
-    train_dic={"bd":(loss_bd_lm, (None, 0, 0), (model_func_params, X_bd, U_bd)),
-            "jump": (loss_jump_lm, (None, 0, 0), (model_func_params, X_interf, U_w)),
-            "normal_jump":(loss_normal_jump_lm_joint, (None, 0, 0, 0, 0, 0), (model_func_params, X_interf, Normal_ij, U_v, iBeta1, iBeta2)),
-        "f":(loss_f_lm_joint, (None, 0, 0, 0, 0, 0), (model_func_params, X_in, U_f, Sign, Beta, grad_beta)),
+    train_dic={"bd":(loss_bd_gdlm, (None, 0, 0), (model_func_params, X_bd, U_bd)),
+            "jump": (loss_jump_gdlm, (None, 0, 0), (model_func_params, X_interf, U_w)),
+            "normal_jump":(loss_normal_jump_gdlm_joint, (None, 0, 0, 0, 0, 0), (model_func_params, X_interf, Normal_ij, U_v, iBeta1, iBeta2)),
+        "f":(loss_f_gdlm_joint, (None, 0, 0, 0, 0, 0), (model_func_params, X_in, U_f, Sign, Beta, grad_beta)),
     }
 
     if tenkan_derivatives == "separable":
-        from module.kan import KANProductSum
-        if not isinstance(model, KANProductSum) or model.l2_normalize:
+        from module.kan import TenKAN
+        if not isinstance(model, TenKAN) or model.l2_normalize:
             raise ValueError("separable derivatives require an unnormalised TenKAN")
 
         def fast_flux(params, point, normal, target, beta1, beta2):

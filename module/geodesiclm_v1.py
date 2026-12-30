@@ -40,7 +40,6 @@ def cholesky_solve_defactor(L,rhs):
 #note1: func,jacobian,and Avv should return a detached tensor to save memory
 #note2: imethod=1 and imethod=11 have problems for unknown reasons (TODO: fix these issues)
 # Recommend hyperparameters:
-#    1: imethod=0, iaccel=0, ibold=0        (standard LM)
 #    2: imethod=2, iaccel=1, ibold=0  avmax = 0.75 (or 0.1 for hard problem)    (geodesiclm acceleration is on)
 #    3: imethod=2, iaccel=1, ibold=2  avmax = 0.75 (or 0.1 for hard problem)    (geodesiclm acceleration + bold trial)
 #    4: imethod=10, iaccel=1, ibold=2  avmax = 0.75   (trust region method for lamda and delta, with geodesiclm acceleration and bold trial)
