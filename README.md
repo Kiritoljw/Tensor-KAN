@@ -20,6 +20,8 @@ Kolmogorov--Arnold Neural Network (TKANN) for elliptic interface problems.
 
     Tensor-KAN/
     ├── module/
+    │   ├── interface_loss.py
+    │   ├── interface_training.py
     │   ├── gradient.py
     │   ├── geodesiclm_v1.py
     │   ├── kan.py
@@ -29,16 +31,33 @@ Kolmogorov--Arnold Neural Network (TKANN) for elliptic interface problems.
     │   ├── tenkan_derivatives.py
     │   ├── utils.py
     │   └── visualize.py
-    ├── ex2/
+    ├── Ex1/
     │   ├── train.py
     │   ├── data_gen.py
     │   ├── loss_func.py
     │   └── evaluate.py
+    ├── Ex2/                 # paper Example 4.3: superellipse
+    │   ├── README.md
+    │   ├── data_gen.py
+    │   └── train.py
+    ├── Ex3/                 # paper Example 4.4: tanglecube
+    │   ├── README.md
+    │   ├── data_gen.py
+    │   └── train.py
+    ├── tests/
     ├── requirements.txt
     └── README.md
 
-**ex2** is the Gaussian-mixture benchmark corresponding to Example 4.2 in the
-manuscript. In the command-line interface, **TenKAN** denotes the TKANN model.
+Folder names are case-sensitive. **Ex1** (formerly `ex2`) is the Gaussian-mixture
+benchmark corresponding to paper Example 4.2. **Ex2** corresponds to Example 4.3
+(`ex:superellipse4.3`), and **Ex3** to Example 4.4 (`ex_topologically`).
+In the command-line interface, **TenKAN** denotes the TKANN model.
+
+See [Ex2/README.md](Ex2/README.md) and [Ex3/README.md](Ex3/README.md)
+for equations, provenance, coefficient settings, sampling and example commands.
+Ex2 was reconstructed from the paper formulas because the historical standalone
+source could not be located; Ex3 adapts the local `ex16_3D(3.35)` implementation.
+The folder numbers are repository examples, not the paper's numbering.
 
 ## Environment
 
@@ -57,7 +76,7 @@ Run commands from the repository root. The following small CPU-compatible
 configuration is useful for checking the installation; it is not intended to
 reproduce the reported accuracy:
 
-    python ex2/train.py \
+    python Ex1/train.py \
       --model-type TenKAN \
       --optimizer-type adam \
       --iterations 1 \
@@ -76,12 +95,12 @@ reproduce the reported accuracy:
       --tenkan-derivatives separable \
       --no-plots
 
-## Reproduce Example 2
+## Reproduce Ex1 (paper Example 4.2)
 
 The following command reproduces the representative \(K=3\) TKANN-GDLM
 configuration:
 
-    python ex2/train.py \
+    python Ex1/train.py \
       --model-type TenKAN \
       --optimizer-type gdlm \
       --iterations 1600 \
@@ -99,7 +118,7 @@ configuration:
       --n-interface 160
 
 CUDA is used automatically when available. By default, each run is written to
-a timestamped directory under **ex2/results/**; generated result directories
+a timestamped directory under **Ex1/results/**; generated result directories
 are excluded from version control.
 
 ## Main options
@@ -109,24 +128,47 @@ are excluded from version control.
 | --model-type | Neural architecture (TenKAN selects TKANN) | TenKAN |
 | --optimizer-type | adam, lbfgs, lm, or gdlm | gdlm |
 | --iterations | Optimizer iteration budget | optimizer dependent |
-| --k | Gaussian-mixture/interface complexity parameter | 5 |
+| --k | Exact-solution oscillation frequency; Gaussian-mixture geometry is fixed | 5 |
 | --grid-size | KAN spline-grid resolution \(M\) | 15 |
 | --spline-order | Spline order | 6 |
 | --rank | Separable rank \(p\) | 5 |
-| --tenkan-derivatives | TKANN derivative implementation | separable |
+| --tenkan-derivatives | TKANN derivative implementation | autograd |
 | --n-inner | Number of interior collocation points | 2100 |
 | --n-boundary | Number of boundary points | 160 |
 | --n-interface | Number of interface points | 160 |
 | --seed | Random seed | 1234 |
 | --dtype | Floating-point precision | float64 |
-| --output-root | Parent directory for generated results | ex2/results |
+| --output-root | Parent directory for generated results | Ex1/results |
 
-Use **python ex2/train.py --help** for the complete option list.
+Use **python Ex1/train.py --help** for the complete option list.
+Ex2 and Ex3 have their own `--help` options, including coefficient ratios and
+explicit CPU/CUDA selection. All three examples accept
+`--tenkan-derivatives separable` with the TenKAN model.
+
+## Additional paper examples
+
+    python Ex2/train.py --optimizer-type gdlm --iterations 1600 \
+      --beta-inside 1 --beta-outside 10
+
+    python Ex3/train.py --optimizer-type gdlm --iterations 2000 \
+      --k 3 --beta-inside 1000 --beta-outside 1
+
+These commands use the paper collocation counts (Ex2: 1600/320/400;
+Ex3: 6000/720/1200 for volume/boundary/interface points). They execute one
+training run, not a five-run average. This addition has been checked with
+manufactured-residual tests and small CPU runs; the paper-scale accuracy has
+not been re-benchmarked as part of the repository update.
+
+## Verification
+
+    python -m unittest discover -s tests -v
 
 ## Outputs
 
 A standard run saves the trained state and numerical summaries, including
-**model.pt**, **metrics.json**, **metrics.csv**, and **error_metrics.txt**.
+**model.pt**, **metrics.json**, **metrics.csv**, and (for Ex1) **error_metrics.txt**.
+Ex2/Ex3 also save `config.json` and `fields.npz`; their model files include
+all buffers required to restore the spline grids.
 Diagnostic figures are generated unless **--no-plots** is specified.
 
 Exact wall-clock times can vary with hardware, CUDA, and library versions.
@@ -139,7 +181,7 @@ If this implementation contributes to your work, please cite the associated
 manuscript:
 
 > *A Tensor Kolmogorov--Arnold Neural Network for Solving Elliptic Interface
-> Problems* (manuscript under review).
+> Problems* (accepted manuscript; publication details to be added).
 
 ## License
 
