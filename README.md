@@ -6,7 +6,7 @@ Kolmogorov--Arnold Neural Network (**TenKAN**) for elliptic interface problems.
 ## Highlights
 
 - Coordinate-wise one-dimensional KAN encoders and a low-rank product-sum decoder.
-- Interface-aware trial function `u = U + indicator(phi <= 0) * V`.
+- Interface-aware trial function $u(\boldsymbol{x}) = U(\boldsymbol{x}) + \mathbf{1}_{\{\phi(\boldsymbol{x})\leq 0\}} V(\boldsymbol{x})$.
 - Bulk, boundary, solution-jump and flux-jump residuals.
 - AdamW, L-BFGS and geodesic Levenberg--Marquardt (GDLM) optimizers.
 - Optional separable spatial derivatives for TenKAN.
